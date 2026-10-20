@@ -608,6 +608,130 @@ void testLookaheadReportsLatency()
     check (p.getLatencySamples() == 2880, "on: 2880 samples at 48 kHz");
 }
 
+//==============================================================================
+void testTemplateHelpers()
+{
+    std::cout << "Template helpers" << std::endl;
+
+    const auto names = GrooveTemplates::getNames();
+    check (names.size() == GrooveTemplates::customIndex + 1 && names[GrooveTemplates::customIndex] == "Custom",
+           "Custom is last in the Groove list");
+    check (names[0] == "Swing" && names[5] == "Accents only", "existing choices keep their index");
+
+    auto t = GrooveTemplates::make (drunk, 0.6f);
+    t.steps[3].length = 1.75f;
+    const auto back = GrooveTemplates::fromString (GrooveTemplates::toString (t));
+    check (back.has_value() && back->numSteps == 16
+               && std::abs (back->steps[3].timing - 0.22f) < 1e-4f
+               && std::abs (back->steps[3].velocity - 0.75f) < 1e-4f
+               && std::abs (back->steps[3].length - 1.75f) < 1e-4f,
+           "text round-trip");
+    check (! GrooveTemplates::fromString ("nonsense").has_value(), "bad text is rejected");
+
+    const auto shorter = GrooveTemplates::resized (t, 4);
+    const auto longer = GrooveTemplates::resized (shorter, 8);
+    check (shorter.numSteps == 4 && longer.numSteps == 8 && longer.steps[5].timing == t.steps[1].timing,
+           "resizing repeats the pattern");
+}
+
+void testCustomGroove()
+{
+    std::cout << "Processor: Custom groove" << std::endl;
+
+    SimpleGrooveAudioProcessor p;
+    setParam (p, "groove", (float) pushed);
+    p.startCustomFromCurrent();
+
+    check ((int) p.apvts.getRawParameterValue ("groove")->load() == GrooveTemplates::customIndex,
+           "editing a factory groove selects Custom");
+    check (std::abs (p.getCustomTemplate().steps[1].timing + 0.12f) < 1e-6f, "starting from the factory values");
+
+    // Offbeats half a step late, then play it.
+    GrooveTemplate custom;
+    custom.numSteps = 2;
+    custom.steps[1].timing = 0.5f;
+    p.setCustomTemplate (custom);
+
+    std::vector<In> ins;
+    note (ins, 0, 1000);
+    note (ins, step, 1000, 62);
+
+    const auto out = runProcessor (p, ins, 20000,
+                                   [] (long long t) { return t / samplesPerQuarter; },
+                                   [] (long long) { return true; });
+    check (times (out, true) == std::vector<long long> { 0, step + 3000 }, "plays the custom template " + str (times (out, true)));
+
+    // Saved with the project.
+    juce::MemoryBlock state;
+    p.getStateInformation (state);
+
+    SimpleGrooveAudioProcessor restored;
+    restored.setStateInformation (state.getData(), (int) state.getSize());
+    const auto r = restored.getCustomTemplate();
+    check (r.numSteps == 2 && std::abs (r.steps[1].timing - 0.5f) < 1e-4f, "custom template restored from state");
+    check ((int) restored.apvts.getRawParameterValue ("groove")->load() == GrooveTemplates::customIndex,
+           "parameters restored alongside it");
+}
+
+void testLinkedInstances()
+{
+    std::cout << "Processor: linked instances share the groove, not the amounts" << std::endl;
+
+    auto groove = [] (SimpleGrooveAudioProcessor& p) { return (int) p.apvts.getRawParameterValue ("groove")->load(); };
+    auto value = [] (SimpleGrooveAudioProcessor& p, const char* id) { return p.apvts.getRawParameterValue (id)->load(); };
+
+    {
+        SimpleGrooveAudioProcessor a, b, other;
+
+        setParam (a, "groove", (float) laidBack);
+        setParam (a, "link", 1.0f);         // A
+        a.syncLink();                        // first in: publishes Laid back
+
+        setParam (b, "link", 1.0f);
+        b.syncLink();                        // joins: adopts it
+        check (groove (b) == laidBack, "joining adopts the group's groove");
+        check (a.getLinkMembers() == 2 && b.getLinkMembers() == 2, "both counted as members");
+
+        // Edit on b: a Custom groove, swing and grid all travel.
+        GrooveTemplate custom;
+        custom.numSteps = 8;
+        custom.steps[3].timing = 0.3f;
+        b.startCustomFromCurrent();
+        b.setCustomTemplate (custom);
+        setParam (b, "grid", 0.0f);
+        setParam (b, "swing", 70.0f);
+        setParam (b, "timing", 40.0f);       // per track: must not travel
+        b.syncLink();
+        a.syncLink();
+
+        check (groove (a) == GrooveTemplates::customIndex && a.getCustomTemplate() == custom, "Custom steps follow");
+        check ((int) value (a, "grid") == 0 && std::abs (value (a, "swing") - 70.0f) < 0.01f, "Grid and Swing follow");
+        check (std::abs (value (a, "timing") - 100.0f) < 0.01f, "Timing amount stays per track");
+
+        // A second sync with nothing changed must not bounce versions back and forth.
+        a.syncLink();
+        b.syncLink();
+        a.syncLink();
+        check (groove (a) == GrooveTemplates::customIndex && groove (b) == GrooveTemplates::customIndex, "settles");
+
+        // Other groups and unlinked instances are left alone.
+        setParam (other, "link", 2.0f);      // B
+        other.syncLink();
+        check (groove (other) == 0 && other.getLinkMembers() == 1, "group B is separate");
+
+        setParam (a, "link", 0.0f);
+        a.syncLink();
+        check (a.getLinkMembers() == 0 && b.getLinkMembers() == 1, "leaving updates the count");
+    }
+
+    // Everyone has gone: the group starts clean, as for a new project in the same session.
+    SimpleGrooveAudioProcessor fresh;
+    setParam (fresh, "groove", (float) drunk);
+    setParam (fresh, "link", 1.0f);
+    fresh.syncLink();
+    check (groove (fresh) == drunk, "an emptied group does not leak into the next project");
+}
+
 } // namespace
 
 //==============================================================================
@@ -631,6 +755,9 @@ int main()
     testLoopWrapKeepsDelayedNotes();
     testJumpAndStopEndNotes();
     testLookaheadReportsLatency();
+    testTemplateHelpers();
+    testCustomGroove();
+    testLinkedInstances();
 
     std::cout << std::endl << (failures == 0 ? "All tests passed." : juce::String (failures) + " test(s) FAILED.")
               << std::endl;

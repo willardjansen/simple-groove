@@ -43,9 +43,9 @@ fetched. No JUCE patch is needed.
 
 ## Status
 
-The engine, transport handling, factory grooves and the editor's read-only step view are
-done, with 40 headless checks. Not yet tried in a DAW. Next: the DAW checks in SPEC §9,
-then the editable template.
+The engine, transport handling, factory grooves, the groove editor (Custom) and linked
+tracks (one groove across many tracks) are done, with 59 headless checks. Timing and velocity are confirmed in Cubase; the editor has not
+been tried there yet.
 
 ## Licence
 

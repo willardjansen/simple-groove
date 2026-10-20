@@ -17,6 +17,7 @@
 #pragma once
 
 #include "GrooveEngine.h"
+#include "GrooveLink.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -29,15 +30,21 @@
     With Lookahead on, the plugin reports a fixed latency so it can move notes earlier
     as well as later. Everything that isn't a note is delayed by the same base amount so
     it stays in step.
+
+    Instances set to the same Link group share one groove (Groove, Swing, Grid and the
+    Custom template), so every track can play its own MIDI in the same feel. The
+    amounts stay per track.
 */
 class SimpleGrooveAudioProcessor final : public juce::AudioProcessor,
-                                         private juce::AsyncUpdater
+                                         private juce::AsyncUpdater,
+                                         private juce::Timer
 {
 public:
     static constexpr double lookaheadMs = 60.0;
 
     static juce::StringArray getGridNames();
     static double quartersForGrid (int gridIndex) noexcept;
+    static juce::StringArray getLinkNames();
 
     //==============================================================================
     SimpleGrooveAudioProcessor();
@@ -80,6 +87,24 @@ public:
     /** The template the current Groove and Swing settings make. Message thread. */
     GrooveTemplate currentTemplate() const;
 
+    /** The user's own template, played when Groove is Custom. Message thread; the
+        audio thread picks changes up at its next block. */
+    GrooveTemplate getCustomTemplate() const;
+    void setCustomTemplate (const GrooveTemplate&);
+
+    /** Makes the template on screen the Custom one and selects it, so it can be
+        edited. Does nothing if Custom is already selected. */
+    void startCustomFromCurrent();
+
+    /** Brings this instance and its Link group into step: adopts the group's groove if
+        another instance changed it, otherwise publishes its own. Runs from a timer on
+        the message thread; public so tests can drive it. */
+    void syncLink();
+
+    /** How many instances in this process share this one's Link group, itself
+        included; 0 when Link is off. Message thread. */
+    int getLinkMembers() const;
+
     /** What the engine is doing, for the editor. */
     struct Status
     {
@@ -98,6 +123,9 @@ private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
     void handleAsyncUpdate() override;
+    void timerCallback() override  { syncLink(); }
+    void leaveLinkGroup();
+    void setParameterFromLink (const juce::String& id, float value);
     int wantedLatency() const noexcept;
     GrooveEngine::Settings currentSettings (double samplesPerQuarter);
 
@@ -113,6 +141,11 @@ private:
     std::atomic<float>* humanizeParam  = nullptr;
     std::atomic<float>* humanVelParam  = nullptr;
     std::atomic<float>* lookaheadParam = nullptr;
+    std::atomic<float>* linkParam      = nullptr;
+
+    juce::SharedResourcePointer<GrooveLinkRegistry> links;
+    int joinedGroup = -1;       // -1: not linked
+    int seenVersion = -1;       // the group version this instance last adopted or published
 
     GrooveEngine engine;
     juce::MidiBuffer outBuffer;
@@ -121,6 +154,12 @@ private:
     int builtGroove = -1;
     float builtSwing = -1.0f;
     GrooveTemplate builtTemplate;
+
+    // The editor writes this under the lock; the audio thread only try-locks, and on
+    // contention keeps playing the copy it already has.
+    GrooveTemplate customTemplate;
+    mutable juce::SpinLock customLock;
+    GrooveTemplate audioCustom;
 
     std::int64_t sampleCounter = 0;
     bool wasPlaying = false;

@@ -26,7 +26,7 @@ Template sources:
 
 - Classic swing generator: 1/8 or 1/16 grid, swing 50–75% MPC-style. **[done]**
 - A small factory set of feels. **[done]**, values open to tuning by ear.
-- An editable template: drag steps in the editor, saved with the project. **[v1]**
+- An editable template ("Custom"): draw steps in the editor, saved with the project. Editing a factory groove copies it to Custom first. **[done]**
 - Drop a MIDI clip onto the plugin to extract its groove. **[later]**
 - Import Ableton `.agr` groove files (XML wrapping a MIDI clip). **[later]**
 
@@ -57,7 +57,7 @@ Template sources:
   because hosts handle latency changes badly mid-playback. An offset that wants more
   pull is clamped, and the editor counts how often that happened. **[done]**
 - **Live playing:** lookahead adds input lag. Turn it off while recording, or use
-  Cubase's Constrain Delay Compensation. **[v1: document in INSTALL.md]**
+  Cubase's Constrain Delay Compensation. **[done]** (INSTALL.md)
 
 ## 5. Scheduler rules **[done]**
 
@@ -75,16 +75,31 @@ Template sources:
 
 ## 6. UI
 
-- Step view: timing offsets as bars above/below a centre line, velocity as bars below,
-  playhead on the current step. **[done]**, read-only.
-- Drag to edit steps, Alt-drag to reset, Save / Duplicate / Reset. **[v1]**
+- Step view: timing offsets as bars above/below a centre line, then velocity and length
+  lanes, playhead on the current step. **[done]**
+- Drag to draw steps (across steps too), Alt-drag to reset, Steps (4–32) and Reset. **[done]**
+- Undo for template edits. **[later]**
 - Drop zone for MIDI clips and `.agr`. **[later]**
 
 ## 7. State and presets
 
 - All parameters are saved with the project. **[done]**
-- The edited template is saved with the project. **[v1]**
+- The Custom template is saved with the project. **[done]**
 - User presets as JSON in `~/Documents/Simple Groove/Grooves/`. **[later]**
+
+## 7b. Linking tracks **[done]**
+
+Each track has its own Simple Groove and plays its own MIDI. Instances set to the same
+**Link** letter (A–D) share one groove: Groove, Swing, Grid, Steps and the Custom steps.
+The amounts (Timing, Velocity, Length), Quantize, Window, humanize and Lookahead stay per
+track. Joining a letter takes on that letter's groove; the window shows how many tracks
+share it.
+
+Links only reach instances in the same host process. Cubase and Live run plug-ins in one
+process; Bitwig depends on its plug-in hosting mode. If the count stays at "1 track" with
+several linked, the host is separating them.
+
+- MIDI export of the groove for Cubase's Quantize Panel (commit it into parts). **[later]**
 
 ## 8. Formats and hosts
 

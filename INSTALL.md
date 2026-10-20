@@ -47,7 +47,10 @@ output on to the next device.
 
 | Control | What it does |
 | --- | --- |
-| **Groove** | The template: Swing, Swing + accents, Laid back, Pushed, Drunk, Accents only. |
+| **Groove** | The template: Swing, Swing + accents, Laid back, Pushed, Drunk, Accents only, or Custom (your own). |
+| **Step lanes** | Draw timing (up is late), velocity and length per step. Alt-drag resets. Drawing on a built-in groove copies it to Custom first, so the original is never lost. |
+| **Steps / Reset** | How many steps the groove spans before it repeats. Reset straightens it. |
+| **Link** | Put Simple Groove on every track you want in the same feel and set them all to the same letter. They share the groove; each track still plays its own MIDI, with its own Timing, Velocity and Length. Joining a letter takes on that letter's groove. |
 | **Grid** | Which notes count as steps: 1/8, 1/16, 1/16T or 1/32. |
 | **Swing** | For the Swing grooves: where the second note of each pair falls. 50% is straight, 66.7% a triplet feel. |
 | **Timing** | How much of the groove's timing to apply. Past 100% exaggerates it. |

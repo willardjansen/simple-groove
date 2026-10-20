@@ -29,6 +29,11 @@ double SimpleGrooveAudioProcessor::quartersForGrid (int gridIndex) noexcept
     return quarters[juce::jlimit (0, (int) std::size (quarters) - 1, gridIndex)];
 }
 
+juce::StringArray SimpleGrooveAudioProcessor::getLinkNames()
+{
+    return { "Off", "A", "B", "C", "D" };
+}
+
 juce::AudioProcessorValueTreeState::ParameterLayout SimpleGrooveAudioProcessor::createParameterLayout()
 {
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
@@ -69,6 +74,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout SimpleGrooveAudioProcessor::
     layout.add (std::make_unique<juce::AudioParameterBool> (
         juce::ParameterID { "lookahead", 1 }, "Lookahead", false));
 
+    layout.add (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { "link", 1 }, "Link", getLinkNames(), 0));
+
     return layout;
 }
 
@@ -88,11 +96,16 @@ SimpleGrooveAudioProcessor::SimpleGrooveAudioProcessor()
     humanizeParam  = apvts.getRawParameterValue ("humanize");
     humanVelParam  = apvts.getRawParameterValue ("humanvel");
     lookaheadParam = apvts.getRawParameterValue ("lookahead");
+    linkParam      = apvts.getRawParameterValue ("link");
+
+    startTimerHz (20);
 }
 
 SimpleGrooveAudioProcessor::~SimpleGrooveAudioProcessor()
 {
+    stopTimer();
     cancelPendingUpdate();
+    leaveLinkGroup();
 }
 
 bool SimpleGrooveAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -135,23 +148,146 @@ void SimpleGrooveAudioProcessor::handleAsyncUpdate()
 
 GrooveTemplate SimpleGrooveAudioProcessor::currentTemplate() const
 {
-    return GrooveTemplates::make ((int) grooveParam->load(), swingParam->load() / 100.0f);
+    const auto groove = (int) grooveParam->load();
+
+    if (groove == GrooveTemplates::customIndex)
+        return getCustomTemplate();
+
+    return GrooveTemplates::make (groove, swingParam->load() / 100.0f);
 }
 
+GrooveTemplate SimpleGrooveAudioProcessor::getCustomTemplate() const
+{
+    const juce::SpinLock::ScopedLockType lock (customLock);
+    return customTemplate;
+}
+
+void SimpleGrooveAudioProcessor::setCustomTemplate (const GrooveTemplate& t)
+{
+    const juce::SpinLock::ScopedLockType lock (customLock);
+    customTemplate = t;
+}
+
+void SimpleGrooveAudioProcessor::startCustomFromCurrent()
+{
+    if ((int) grooveParam->load() == GrooveTemplates::customIndex)
+        return;
+
+    setCustomTemplate (currentTemplate());
+
+    auto* param = apvts.getParameter ("groove");
+    param->beginChangeGesture();
+    param->setValueNotifyingHost (param->convertTo0to1 ((float) GrooveTemplates::customIndex));
+    param->endChangeGesture();
+}
+
+//==============================================================================
+void SimpleGrooveAudioProcessor::leaveLinkGroup()
+{
+    if (joinedGroup < 0)
+        return;
+
+    // The last one out clears the group, so a project opened later in the same
+    // session starts from its own saved groove rather than this one.
+    auto& g = links->groups[(size_t) joinedGroup];
+
+    if (--g.members <= 0)
+        g = {};
+
+    joinedGroup = -1;
+}
+
+void SimpleGrooveAudioProcessor::setParameterFromLink (const juce::String& id, float value)
+{
+    auto* param = apvts.getParameter (id);
+    param->setValueNotifyingHost (param->convertTo0to1 (value));
+}
+
+void SimpleGrooveAudioProcessor::syncLink()
+{
+    const auto wanted = (int) linkParam->load() - 1;
+
+    if (wanted != joinedGroup)
+    {
+        leaveLinkGroup();
+
+        if (wanted >= 0 && wanted < GrooveLinkRegistry::numGroups)
+        {
+            joinedGroup = wanted;
+            ++links->groups[(size_t) joinedGroup].members;
+        }
+
+        seenVersion = -1;   // joining adopts the group's groove, if it has one
+    }
+
+    if (joinedGroup < 0)
+        return;
+
+    auto& g = links->groups[(size_t) joinedGroup];
+
+    const auto groove = (int) grooveParam->load();
+    const auto swing = swingParam->load() / 100.0f;
+    const auto grid = (int) gridParam->load();
+    const auto custom = getCustomTemplate();
+
+    // Swing goes through the parameter's normalised range, so allow for rounding.
+    const auto same = g.groove == groove && std::abs (g.swing - swing) < 0.0005f && g.grid == grid && g.custom == custom;
+
+    if (g.version != 0 && g.version != seenVersion)
+    {
+        if (! same)
+        {
+            setCustomTemplate (g.custom);
+            setParameterFromLink ("groove", (float) g.groove);
+            setParameterFromLink ("swing", g.swing * 100.0f);
+            setParameterFromLink ("grid", (float) g.grid);
+        }
+
+        seenVersion = g.version;
+    }
+    else if (! same)
+    {
+        g.groove = groove;
+        g.swing = swing;
+        g.grid = grid;
+        g.custom = custom;
+        seenVersion = ++g.version;
+    }
+}
+
+int SimpleGrooveAudioProcessor::getLinkMembers() const
+{
+    return joinedGroup >= 0 ? links->groups[(size_t) joinedGroup].members : 0;
+}
+
+//==============================================================================
 GrooveEngine::Settings SimpleGrooveAudioProcessor::currentSettings (double samplesPerQuarter)
 {
     const auto groove = (int) grooveParam->load();
     const auto swing = swingParam->load() / 100.0f;
 
-    if (groove != builtGroove || swing != builtSwing)
-    {
-        builtTemplate = GrooveTemplates::make (groove, swing);
-        builtGroove = groove;
-        builtSwing = swing;
-    }
-
     GrooveEngine::Settings s;
-    s.groove = builtTemplate;
+
+    if (groove == GrooveTemplates::customIndex)
+    {
+        const juce::SpinLock::ScopedTryLockType lock (customLock);
+
+        if (lock.isLocked())
+            audioCustom = customTemplate;
+
+        s.groove = audioCustom;
+    }
+    else
+    {
+        if (groove != builtGroove || swing != builtSwing)
+        {
+            builtTemplate = GrooveTemplates::make (groove, swing);
+            builtGroove = groove;
+            builtSwing = swing;
+        }
+
+        s.groove = builtTemplate;
+    }
     s.stepQuarters = quartersForGrid ((int) gridParam->load());
     s.samplesPerQuarter = samplesPerQuarter;
     s.timingAmount = timingParam->load() / 100.0f;
@@ -285,17 +421,35 @@ juce::AudioProcessorEditor* SimpleGrooveAudioProcessor::createEditor()
     return new SimpleGrooveAudioProcessorEditor (*this);
 }
 
+// The custom template rides along as an extra element next to the parameters.
+static const char* const customTag = "CUSTOM";
+
 void SimpleGrooveAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     if (auto xml = apvts.copyState().createXml())
+    {
+        xml->createNewChildElement (customTag)->setAttribute ("steps", GrooveTemplates::toString (getCustomTemplate()));
         copyXmlToBinary (*xml, destData);
+    }
 }
 
 void SimpleGrooveAudioProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
+    {
         if (xml->hasTagName (apvts.state.getType()))
+        {
+            if (auto* custom = xml->getChildByName (customTag))
+            {
+                if (const auto t = GrooveTemplates::fromString (custom->getStringAttribute ("steps")))
+                    setCustomTemplate (*t);
+
+                xml->removeChildElement (custom, true);
+            }
+
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
+        }
+    }
 
     triggerAsyncUpdate();   // Lookahead may have changed
 }

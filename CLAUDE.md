@@ -39,7 +39,12 @@ than retrying.
   drops a pending note of that pitch that would start after it.
 - **The engine uses the latency already reported**, not the Lookahead parameter. The
   host only compensates what it has been told, and the change reaches it asynchronously.
-- The Groove and Grid choice lists are stored by index in users' projects. Add items only
+- **Link groups are message-thread only** and synced from the processor's timer. A group
+  whose last member leaves is cleared, so a project opened later in the same host
+  session doesn't inherit the previous one's groove. `testLinkedInstances` pins both.
+- The Custom template is shared through Link and saved in state; the audio thread only
+  ever try-locks it.
+- The Groove, Grid and Link choice lists are stored by index in users' projects. Add items only
   at the end, or rename the parameter ID.
 - Ships as `IS_SYNTH` with a silent bus. Do not set `IS_MIDI_EFFECT`: VST3 has no MIDI
   effect category, and the plugin would load as an audio effect that never receives
