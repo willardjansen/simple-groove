@@ -44,8 +44,8 @@ fetched. No JUCE patch is needed.
 ## Status
 
 The engine, transport handling, factory grooves, the groove editor (Custom) and linked
-tracks (one groove across many tracks) are done, with 59 headless checks. Timing and velocity are confirmed in Cubase; the editor has not
-been tried there yet.
+tracks (one groove across many tracks) are done, with 59 headless checks. Timing, velocity, the groove editor and Link are confirmed in
+Cubase. Ableton Live and Bitwig are untested.
 
 ## Licence
 

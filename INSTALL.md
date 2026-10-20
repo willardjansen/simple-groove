@@ -22,7 +22,7 @@ VST3 has no category for plugins that only make MIDI, so Simple Groove ships as 
 *Instrument*. It outputs silence and sends MIDI. You'll find it under instruments, and it
 needs two tracks.
 
-### Cubase / Nuendo (untested)
+### Cubase / Nuendo (tested in Cubase)
 
 1. Create an instrument track with **Simple Groove** on it. Draw or record your part on
    this track.
