@@ -14,4 +14,5 @@ can push the swing harder into a chorus and straighten it again after.
   latency that the DAW compensates. Turn it off while recording live.
 
 **Tested only in Cubase on Windows.** Ableton Live and Bitwig should work but are
-untested, and there is no macOS build yet. See `INSTALL.md` in the download for setup.
+untested. The macOS build (universal) has not been tested in a DAW
+yet. See `INSTALL.md` in the download for setup.
