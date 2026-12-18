@@ -18,8 +18,8 @@ Then rescan plugins in your DAW.
 
 ### macOS
 
-The build is universal (Apple Silicon and Intel) and needs macOS 11 or later. It has not
-been tested in a DAW on macOS yet. Unzip and put `Simple Groove.vst3` in:
+The build is universal (Apple Silicon and Intel) and needs macOS 11 or later. It has
+been tested in Cubase on macOS. Unzip and put `Simple Groove.vst3` in:
 
 ```
 /Library/Audio/Plug-Ins/VST3/
@@ -51,14 +51,14 @@ needs two tracks.
 2. On the synth's track, set **MIDI input** to **Simple Groove**.
 3. Turn monitoring on for the synth's track.
 
-### Ableton Live (untested)
+### Ableton Live
 
 1. Create a MIDI track with **Simple Groove** on it.
 2. Create a second MIDI track with your synth. Set its **MIDI From** to the Simple Groove
    track, and in the dropdown underneath pick **Simple Groove**.
 3. Arm the second track, with **Monitor** set to `In` or `Auto`.
 
-### Bitwig Studio (untested)
+### Bitwig Studio
 
 Put **Simple Groove** before your synth on the same track. Bitwig passes a plugin's MIDI
 output on to the next device.

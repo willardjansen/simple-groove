@@ -21,6 +21,5 @@ can push the swing harder into a chorus and straighten it again after.
 - **Lookahead** lets the groove pull notes *earlier* as well as later, using 60 ms of
   latency that the DAW compensates. Turn it off while recording live.
 
-**Tested only in Cubase on Windows.** Ableton Live and Bitwig should work but are
-untested. The macOS build (universal) has not been tested in a DAW
-yet. See `INSTALL.md` in the download for setup.
+**Tested in Cubase on macOS, and in Cubase, Bitwig and Ableton Live on Windows.**
+See `INSTALL.md` in the download for setup.
